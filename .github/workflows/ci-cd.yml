@@ -1,0 +1,74 @@
+name: .NET CI/CD with SonarCloud & Coverlet
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    # ------------------------------
+    # 1. Checkout Code
+    # ------------------------------
+    - name: Checkout Code
+      uses: actions/checkout@v3
+      with:
+        fetch-depth: 0     # Required for sonar
+
+    # ------------------------------
+    # 2. Install .NET
+    # ------------------------------
+    - name: Setup .NET 8 SDK
+      uses: actions/setup-dotnet@v3
+      with:
+        dotnet-version: 8.0.x
+
+    # ------------------------------
+    # 3. SonarCloud - Install Scanner
+    # ------------------------------
+    - name: Install SonarCloud Scanner
+      uses: SonarSource/sonarcloud-github-action@v2
+
+    # ------------------------------
+    # 4. SonarCloud - Begin Analysis
+    # ------------------------------
+    - name: SonarCloud Begin Analysis
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      run: |
+        sonar-scanner \
+        -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION }} \
+        -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }} \
+        -Dsonar.projectName=HelloDevOpsApp \
+        -Dsonar.host.url=https://sonarcloud.io \
+        -Dsonar.cs.opencover.reportsPaths=HelloDevOpsApp.Tests/TestResults/coverage.xml
+
+    # ------------------------------
+    # 5. Restore Dependencies
+    # ------------------------------
+    - name: Restore Dependencies
+      run: dotnet restore
+
+    # ------------------------------
+    # 6. Build Application
+    # ------------------------------
+    - name: Build
+      run: dotnet build --configuration Release --no-restore
+
+    # ------------------------------
+    # 7. Run Unit Tests + Coverage
+    # ------------------------------
+    - name: Run Tests with Coverlet
+      run: dotnet test HelloDevOpsApp.Tests/HelloDevOpsApp.Tests.csproj --collect:"XPlat Code Coverage"
+
+    # ------------------------------
+    # 8. SonarCloud - Publish Analysis
+    # ------------------------------
+    - name: SonarCloud End Analysis
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      run: sonar-scanner -Dsonar.analysis.mode=publish
